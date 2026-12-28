@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weapon Proficiency Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=EB+Garamond&family=Grenze+Gotisch:wght@700&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 40px 18px 60px; color: #e9dfcb; font: 18px/1.5 "EB Garamond", Georgia, serif; background: radial-gradient(900px 500px at 50% 0, #7b232b47, transparent 70%) #0b090c; }
+main { max-width: 860px; margin: auto; }
+h1 { margin: 0; text-align: center; font: 700 clamp(38px, 9vw, 60px)/1.1 "Grenze Gotisch", Georgia, serif; }
+h2 { margin: 0 0 14px; font: 600 25px/1.2 "Cormorant Garamond", Georgia, serif; color: #e2c583; }
+.lead { max-width: 34em; margin: 10px auto 28px; text-align: center; color: #b9ad9e; }
+section { margin-bottom: 20px; padding: 22px; background: linear-gradient(#1b151c, #130f14); border: 1px solid #4a3a2c; border-radius: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+.stats { grid-template-columns: repeat(4, 1fr); margin-top: 18px; }
+label { display: block; color: #c9bca8; }
+input, select { display: block; width: 100%; height: 44px; margin-top: 4px; padding: 0 10px; color: #f1e8d6; background: #0b090c; border: 1px solid #5a4736; border-radius: 0; font: inherit; }
+:focus-visible { outline: 2px solid #e2c583; outline-offset: 2px; }
+.result { text-align: center; border-color: #c2a15c; }
+#total { display: block; font: 700 76px/1 "Grenze Gotisch", Georgia, serif; color: #e2c583; }
+.result p { margin: 8px 0 0; }
+.note { color: #b9ad9e; }
+ol { margin: 0; padding: 0; list-style: none; }
+li { padding: 8px 0; border-top: 1px solid #33292f; }
+li:first-child { border: 0; }
+li b { color: #e2c583; font-weight: 400; }
+.wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 7px 8px; text-align: left; border-top: 1px solid #33292f; }
+th { color: #c9bca8; font-weight: 400; border: 0; }
+td:last-child, th:last-child { text-align: right; }
+tr.on { background: #c2a15c26; }
+@media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } section { padding: 18px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Weapon Proficiency</h1>
+<p class="lead">What your main hand weapon adds to your damage and healing abilities.</p>
+
+<section>
+  <h2>Your character</h2>
+  <div class="grid">
+    <label>Level <input id="level" type="number" min="1" value="1" inputmode="numeric"></label>
+    <label>Class's main attribute <select id="main"></select></label>
+    <label>Main hand weapon <select id="weapon"></select></label>
+    <label>Rank with it <select id="rank"><option>Novice</option><option>Trained</option><option>Adept</option><option>Master</option></select></label>
+    <label>Bonus from gear and traits <input id="extra" type="number" value="0"></label>
+  </div>
+  <div class="grid stats" id="stats"></div>
+  <p class="note">Use your attributes before equipment. "Bonus from gear and traits" is for anything that says it adds weapon proficiency, such as +3 Swords.</p>
+</section>
+
+<section class="result" aria-live="polite">
+  <span id="total"></span>
+  <p id="why"></p>
+  <p class="note" id="cap"></p>
+</section>
+
+<section>
+  <h2 id="trickTitle"></h2>
+  <ol id="tricks"></ol>
+</section>
+
+<section>
+  <h2>Every weapon compared</h2>
+  <div class="wrap"><table>
+    <thead><tr><th scope="col">Weapon</th><th scope="col">Its attributes</th><th scope="col">Bonus</th></tr></thead>
+    <tbody id="all"></tbody>
+  </table></div>
+  <p class="note">Without the bonus from gear and traits, which may only apply to one weapon.</p>
+</section>
+</main>
+
+<script>
+// To change a rule, edit these. A trick is [uses per fight, text]; 0 uses means it is always on.
+const DIVIDE_BY = 4, ABOVE_LEVEL = 4;
+const STATS = { str: "Strength", end: "Endurance", int: "Intelligence", cha: "Charisma", dex: "Dexterity", wis: "Wisdom", ten: "Tenacity", spi: "Spirit" };
+const WEAPONS = {
+  "Axes": {
+    "stats": [
+      "str"
+    ],
+    "tricks": [
+      [
+        1,
+        "A hit also causes Bleeding."
+      ],
+      [
+        2,
+        "A hit also causes Bleeding."
+      ],
+      [
+        0,
+        "+10% damage to anyone Bleeding."
+      ]
+    ]
+  },
+  "Bows & Crossbows": {
+    "stats": [
+      "dex"
+    ],
+    "tricks": [
+      [
+        1,
+        "A hit also causes Exposed."
+      ],
+      [
+        2,
+        "A hit also causes Exposed."
+      ],
+      [
+        0,
+        "+10% damage if you haven't moved this turn."
+      ]
+    ]
+  },
+  "Daggers": {
+    "stats": [
+      "dex"
+    ],
+    "tricks": [
+      [
+        1,
+        "Your first hit deals +25% damage."
+      ],
+      [
+        1,
+        "Your first hit deals +25% damage and costs half."
+      ],
+      [
+        1,
+        "A later hit counts as your first."
+      ]
+    ]
+  },
+  "Firearms": {
+    "stats": [
+      "end"
+    ],
+    "tricks": [
+      [
+        1,
+        "One damage die counts as its highest roll."
+      ],
+      [
+        1,
+        "One damage die counts as its highest roll, and that shot also causes Distracted."
+      ],
+      [
+        1,
+        "One more shot like it, with every damage die at its highest roll."
+      ]
+    ]
+  },
+  "Fist Weapons": {
+    "stats": [
+      "dex"
+    ],
+    "tricks": [
+      [
+        1,
+        "Strike again for half damage."
+      ],
+      [
+        1,
+        "Strike again for full damage."
+      ],
+      [
+        1,
+        "Strike again for full damage, a second time this fight."
+      ]
+    ]
+  },
+  "Maces": {
+    "stats": [
+      "str"
+    ],
+    "tricks": [
+      [
+        1,
+        "A hit also causes Dazed."
+      ],
+      [
+        2,
+        "A hit also causes Dazed or Off-Balance. You choose."
+      ],
+      [
+        1,
+        "Turn Off-Balance into Prone."
+      ]
+    ]
+  },
+  "Polearms": {
+    "stats": [
+      "str",
+      "dex",
+      "wis"
+    ],
+    "tricks": [
+      [
+        1,
+        "Also hit a second nearby enemy for half damage."
+      ],
+      [
+        1,
+        "Also hit a second nearby enemy for full damage."
+      ],
+      [
+        1,
+        "The first enemy to close in on you becomes Off-Balance."
+      ]
+    ]
+  },
+  "Staves": {
+    "stats": [
+      "int",
+      "wis",
+      "ten"
+    ],
+    "tricks": [
+      [
+        0,
+        "Your abilities cost 5% less Mana, or your class's equivalent."
+      ],
+      [
+        0,
+        "Your abilities cost 10% less Mana, or your class's equivalent."
+      ],
+      [
+        0,
+        "+10% maximum Mana, or your class's equivalent."
+      ]
+    ]
+  },
+  "Swords": {
+    "stats": [
+      "str",
+      "dex"
+    ],
+    "tricks": [
+      [
+        1,
+        "Reroll a damage die and keep the better result."
+      ],
+      [
+        2,
+        "Reroll a damage die and keep the better result."
+      ],
+      [
+        1,
+        "Halve the damage of a hit against you."
+      ]
+    ]
+  },
+  "Unarmed": {
+    "stats": [
+      "str",
+      "wis"
+    ],
+    "tricks": [
+      [
+        1,
+        "A hit disarms your target or causes Grappled."
+      ],
+      [
+        1,
+        "A hit disarms your target or causes Grappled. You can use a weapon you took as if you were Trained with it."
+      ],
+      [
+        1,
+        "Turn Grappled into Restrained."
+      ]
+    ]
+  },
+  "Wands, Focuses & Accessories": {
+    "stats": [
+      "int",
+      "wis",
+      "ten",
+      "cha",
+      "spi"
+    ],
+    "tricks": [
+      [
+        1,
+        "A damage or healing over time effect lasts 1 turn longer."
+      ],
+      [
+        2,
+        "A damage or healing over time effect lasts 1 turn longer."
+      ],
+      [
+        1,
+        "Make a 1-turn cast instant."
+      ]
+    ]
+  }
+};
+
+const $ = (id) => document.getElementById(id);
+const number = (id, low = -Infinity) => Math.max(low, Math.trunc(Number($(id).value)) || 0);
+const signed = (n) => (n < 0 ? "\u2212" : "+") + Math.abs(n);
+const option = (value, text) => new Option(text, value);
+
+$("main").append(...Object.entries(STATS).map(([key, name]) => option(key, name)));
+$("main").value = "dex";
+$("weapon").append(...Object.keys(WEAPONS).map((name) => option(name, name)));
+$("weapon").value = "Bows & Crossbows";
+$("stats").innerHTML = Object.entries(STATS).map(([key, name]) => `<label>${name} <input id="${key}" type="number" value="10"></label>`).join("");
+
+function bonus(weapon) {
+  const main = $("main").value;
+  const best = [main, ...WEAPONS[weapon].stats].reduce((a, b) => (number(b) > number(a) ? b : a));
+  const quarter = Math.max(0, Math.floor(number(best) / DIVIDE_BY));
+  const limit = number("level", 1) + ABOVE_LEVEL;
+  return { best, quarter, limit, value: Math.min(quarter, limit) };
+}
+
+function update() {
+  const weapon = $("weapon").value, b = bonus(weapon), extra = number("extra"), rank = $("rank").selectedIndex;
+  $("total").textContent = signed(b.value + extra);
+  $("why").textContent = `${STATS[b.best]} ${number(b.best)} \u00f7 ${DIVIDE_BY} = ${b.quarter}`
+    + (b.quarter > b.limit ? `, limited to ${b.limit}` : "") + (extra ? `, then ${signed(extra)} from gear and traits` : "") + ".";
+  $("cap").textContent = b.quarter > b.limit
+    ? `The limit is your level + ${ABOVE_LEVEL}. You would get the full +${b.quarter} at level ${b.quarter - ABOVE_LEVEL}.`
+    : `Your limit at this level is +${b.limit}.`;
+
+  $("trickTitle").textContent = `${$("rank").value} tricks: ${weapon}`;
+  const [trained, adept, master] = WEAPONS[weapon].tricks;
+  const known = [rank >= 2 ? adept : rank ? trained : null, rank >= 3 ? master : null].filter(Boolean);
+  $("tricks").replaceChildren(...(known.length ? known : [[null, "No tricks yet. A Novice still gets the full bonus above."]]).map(([uses, text]) => {
+    const li = document.createElement("li"), often = document.createElement("b");
+    often.textContent = uses === null ? "" : ["Always: ", "Once a fight: ", "Twice a fight: "][uses];
+    li.append(often, text);
+    return li;
+  }));
+
+  $("all").replaceChildren(...Object.entries(WEAPONS).map(([name, w]) => {
+    const row = document.createElement("tr");
+    row.className = name === weapon ? "on" : "";
+    [name, w.stats.map((s) => STATS[s]).join(", "), signed(bonus(name).value)].forEach((text) => { row.insertCell().textContent = text; });
+    return row;
+  }));
+}
+document.addEventListener("input", update);
+update();
+</script>
+</body>
+</html>
