@@ -67,6 +67,7 @@ tr.on { background: #c2a15c26; }
 
 <section>
   <h2>Every weapon compared</h2>
+  <p class="note" id="rule"></p>
   <div class="wrap"><table>
     <thead><tr><th scope="col">Weapon</th><th scope="col">Its attributes</th><th scope="col">Bonus</th></tr></thead>
     <tbody id="all"></tbody>
@@ -339,6 +340,7 @@ function update() {
     return li;
   }));
 
+  $("rule").textContent = `Your class's main attribute, ${STATS[$("main").value]}, counts with every weapon. A weapon's own attributes are used instead only when one of them is higher.`;
   $("all").replaceChildren(...Object.entries(WEAPONS).map(([name, w]) => {
     const row = document.createElement("tr");
     row.className = name === weapon ? "on" : "";
